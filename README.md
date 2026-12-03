@@ -6,6 +6,8 @@ Un second profil (étudiant) permet de chercher des offres à l'étranger et d'o
 
 > Statut : Outil d'aide à la décision, pas un système de recrutement automatique.
 
+![Pipeline CI TeamCity](image_app/teamCity.png)
+
 ---
 
 ## Fonctionnalités
@@ -136,19 +138,32 @@ et normalisés (somme égale à 1).
 | Secrets | Dans `.env`, jamais commités |
 | Droit à l'effacement | Un candidat peut être retiré : son fichier CV et ses résultats sont supprimés |
 
-### Limites à connaître
+## Intégration Continue (CI/CD avec TeamCity)
 
-- **Fallback VLM :** pour un CV scanné, la page entière (y compris photo et coordonnées) est envoyée à une **API externe** (Groq). Le chemin natif reste 100 % local. Le fallback peut être désactivé.
-- **Anonymisation :** elle réduit le biais mais ne l'élimine pas (école, parcours, loisirs). Le nom est détecté par NER et peut produire des faux positifs ou négatifs. `À COMPLÉTER : résultats du test d'équité`
-- **Classifieur :** il peut produire des faux positifs sur des CV légitimes. `À COMPLÉTER : précision / rappel mesurés`
-- **Mode test email :** avec le plan gratuit de Resend, les emails ne peuvent partir que vers l'adresse du compte. La variable `EMAIL_TEST_RECIPIENT` redirige donc tous les envois. Pour envoyer aux vrais candidats, il faut vérifier un domaine sur Resend.
-- **Authentification :** adaptée à une démonstration (pas de verrouillage après échecs répétés, pas de réinitialisation de mot de passe). Une mise en production demanderait un fournisseur d'identité.
-- **Stockage :** fichiers JSON locaux dans `data/`, sans écriture atomique. À remplacer par une base de données en production.
-- **Échelle du score :** la sigmoïde borne le score final entre environ 3,6 et 16,4 sur 20. Les seuils de routage (8 et 14) sont calibrés sur cette plage.
-- **Apprentissage par avis :** les avis du recruteur ajustent les poids ; ils peuvent donc transmettre ses propres biais au modèle.
-- **Checkpoints en mémoire :** les analyses en pause sont perdues si l'application redémarre. Il faut alors cliquer sur « Réinitialiser » et relancer l'analyse.
+Le projet intègre un pipeline d'intégration continue configuré avec **JetBrains TeamCity** (déployé localement via Docker) afin d'automatiser la vérification du code et l'exécution de la suite de tests.
 
----
+### Architecture mise en place
+- **Serveur TeamCity** : conteneur Docker (`jetbrains/teamcity-server`) exposé sur le port `8111` pour l'orchestration des pipelines et le suivi des builds.
+- **Agent de build** : conteneur Docker (`jetbrains/teamcity-agent`) relié au serveur (`--link teamcity-server`), chargé de cloner le dépôt et d'exécuter les tâches dans un environnement Python isolé.
+- **Source VCS** : connexion directe au dépôt GitHub `omrani-wiem/recrutercandid` (branche `main`).
+
+### Étapes du pipeline automatisé
+À chaque exécution du build, l'agent réalise automatiquement les opérations suivantes :
+1. Récupération de la dernière version du code depuis GitHub (`auto checkout`).
+2. Création et activation d'un environnement virtuel Python (`.venv`).
+3. Installation des dépendances du projet (`pip install -r requirements.txt`).
+4. Exécution complète des **31 tests unitaires et d'intégration** (`python -m unittest discover -s tests -v`).
+
+### Reproduction locale via Docker
+
+```bash
+# 1. Démarrer le serveur TeamCity
+docker run -d --name teamcity-server -p 8111:8111 jetbrains/teamcity-server
+
+# 2. Démarrer et relier l'agent de build au serveur
+docker run -d --name teamcity-agent --link teamcity-server -e SERVER_URL="http://teamcity-server:8111" jetbrains/teamcity-agent
+```
+
 
 ## Observabilité
 
@@ -164,33 +179,6 @@ Python, Streamlit, LangGraph, Ollama (`qwen2.5:7b`), sentence-transformers, Hugg
 
 ---
 
-## Structure du projet
-
-```
-selection_cv/
-├── app.py                  # interface Streamlit
-├── core/
-│   ├── graph.py            # définition du graphe LangGraph
-│   ├── state.py            # schémas Pydantic et état du pipeline
-│   ├── pipeline_runner.py  # pauses, reprises, statuts normalisés
-│   └── llm_client.py       # client LLM (compatible OpenAI / Ollama)
-├── nodes/                  # ocr, anonymize, extraction, jd_parsing,
-│                           # skill_relevance, matching_scoring, guardrails,
-│                           # explanation, rejection_email, human_review
-├── security/
-│   └── prompt_injection_guard.py
-├── prompts/                # prompts système et exemples
-├── services/               # auth, data_store, cv_advisor, job_search,
-│                           # mail_ingest, summary_pdf
-├── rl/                     # avis recruteur et mise à jour des poids
-├── mcp_servers/
-│   └── ocr_mcp_server.py   # outil OCR (VLM) exposé via MCP
-├── ui/                     # fonctions utilitaires de l'interface
-├── data/                   # données locales (ignoré par git)
-└── tests/                  # À COMPLÉTER
-```
-
----
 
 ## Installation
 
@@ -273,7 +261,7 @@ Langfuse (optionnel) : `docker compose up -d` dans le dossier `langfuse`, puis `
 
 ---
 
-## Tests et évaluation
+
 
 
 ## Tests et évaluation
@@ -310,9 +298,7 @@ python -m unittest discover -s tests -v
 
 ---
 
-## Licence
 
-`À COMPLÉTER`
 
 ## Auteure
 
