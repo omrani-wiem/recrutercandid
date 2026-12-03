@@ -76,12 +76,12 @@ def _normalize_feature_weights(weights: dict[str, float]) -> None:
 
 
 def _dedupe_feedback(feedback_log: list[dict]) -> list[dict]:
-    """Un seul avis par couple (candidat, offre) : le dernier. Évite les clics répétés."""
+    """Un seul avis par couple (candidat, offre) : le dernier."""
     latest: dict = {}
     for i, entry in enumerate(feedback_log):
-        key = (entry.get("candidate_name"), entry.get("job_title"))
+        key = (entry.get("candidate_id"), entry.get("job_id"))
         if not all(key):
-            key = ("#", i)
+            key = ("#", i)       # anciens avis sans identifiant : conservés tels quels
         latest[key] = entry
     return list(latest.values())
 

@@ -11,6 +11,7 @@ import services.data_store as data_store
 from core.graph import build_graph
 from ui.ui_helpers import candidates_to_analyze
 from services.summary_pdf import build_summary_pdf 
+from rl.feedback_store import append_feedback, load_feedback_log, delete_feedback
 from core.pipeline_runner import (
     run_analysis, resume_decision, resume_email_review, resume_security_review,
     security_review_text,
@@ -90,7 +91,8 @@ def delete_analysis(candidate_id: str, job_id: str) -> None:
     try:
         st.session_state.graph_app.checkpointer.delete_thread(thread_id)
     except Exception:
-        pass  # pas grave si rien à supprimer côté checkpointer
+        pass
+    delete_feedback(candidate_id, job_id)          # l'avis portait sur un score effacé
     data_store.delete_result_for_candidate(candidate_id, job_id)
 
 
@@ -100,8 +102,8 @@ def delete_candidate_everywhere(candidate: dict) -> None:
             st.session_state.graph_app.checkpointer.delete_thread(f"{candidate['id']}::{job_id}")
         except Exception:
             pass
+    delete_feedback(candidate["id"])               # tous les avis de ce candidat
     data_store.delete_candidate(candidate["id"])
-
 
 def status_badge(status: str | None):
     label, kind = STATUS_LABELS.get(status, (status or "Non évalué", "off"))
@@ -645,7 +647,8 @@ def render_candidate_detail():
             append_feedback(
                 features=score["score_breakdown"],
                 reward=1.0 if mark_good else 0.0,
-                candidate_name=candidate_display_name(candidate, job["id"]),
+                candidate_id=candidate_id,
+                job_id=job["id"],
                 job_title=job["title"],
             )
             st.session_state.feedback_given[feedback_key] = "positif" if mark_good else "négatif"
